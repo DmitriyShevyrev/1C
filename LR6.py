@@ -184,18 +184,21 @@ def build(exe, src):
     def run(i, description, *args, admin=False, mode='DESIGNER'):
         print(i,description,flush=True)
         log = work/(str(i)+'.log')
-        cmd = [str(exe),mode]
         if mode == 'CREATEINFOBASE':
-            cmd.append('File="'+str(db)+'";')
+            # 1С читает File="путь"; напрямую. list2cmdline экранирует вложенные кавычки.
+            cmd = (subprocess.list2cmdline([str(exe),mode]) + f' File="{db}"; '
+                   + subprocess.list2cmdline(['/Out',str(log)]))
         else:
-            cmd.extend(['/F',str(db)])
-        if admin:
-            cmd.extend(['/N',ADMIN])
-        cmd += [str(x) for x in args]+['/Out',str(log),'/DisableStartupMessages','/DisableStartupDialogs']
+            cmd = [str(exe),mode,'/F',str(db)]
+            if admin:
+                cmd.extend(['/N',ADMIN])
+            cmd += [str(x) for x in args]+['/Out',str(log),'/DisableStartupMessages','/DisableStartupDialogs']
         p = subprocess.run(cmd,cwd=work)
         if p.returncode:
             raise RuntimeError(f'Код 1С {p.returncode}. Проверь {log}')
     run(1,'Создаю отдельную файловую базу',mode='CREATEINFOBASE')
+    if not (db/'1Cv8.1CD').is_file():
+        raise RuntimeError('1С не создала файл новой базы. Проверь 1.log')
     run(2,'Загружаю ЛР5 в новую базу','/RestoreIB',src)
     run(3,'Выгружаю метаданные','/DumpConfigToFiles',original,'-Format','Hierarchical')
     for folder in (prep, clean):
